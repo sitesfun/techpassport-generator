@@ -1,0 +1,343 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Генератор техпаспорта</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+/* Layout: form on the left, live sheet preview on the right (sticky); phones get a Дані / Перегляд switch.
+   Palette: cool slate neutrals + one blue accent that matches the sheet header. */
+:root{
+  --bg:#EEF1F4; --panel:#FFFFFF; --fg:#14202B; --muted:#5A6B7B; --line:#CBD5DF; --stage:#DDE3EA;
+  --accent:#1F4E79; --on-accent:#FFFFFF; --warn-bg:#FFF4D6; --warn-fg:#5A4300;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F161D; --panel:#17212B; --fg:#E6ECF2; --muted:#93A4B5; --line:#2C3B4A; --stage:#0B1117;
+    --accent:#7DB2E3; --on-accent:#0B1620; --warn-bg:#3A3015; --warn-fg:#F2DDA0; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F161D; --panel:#17212B; --fg:#E6ECF2; --muted:#93A4B5; --line:#2C3B4A; --stage:#0B1117;
+  --accent:#7DB2E3; --on-accent:#0B1620; --warn-bg:#3A3015; --warn-fg:#F2DDA0; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 40px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+header p{margin:6px 0 0;color:var(--muted);max-width:60ch}
+.tabs{display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;gap:4px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:600 15px var(--font);cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.main{display:grid;grid-template-columns:minmax(300px,430px) minmax(0,1fr);gap:24px;align-items:start}
+.form{display:flex;flex-direction:column;gap:20px;min-width:0}
+fieldset{margin:0;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:16px 16px 18px;min-width:0}
+legend{padding:0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field.full{grid-column:1/-1}
+.field label{font-size:12px;font-weight:600;color:var(--muted)}
+input[type=text],input[type=date],select{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 15px var(--font);min-width:0}
+input::placeholder{color:var(--muted);opacity:.6}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:500}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.hint{margin:10px 0 0;font-size:13px;color:var(--muted)}
+.hint b{color:var(--fg);font-weight:600}
+.preview{position:sticky;top:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{min-height:44px;padding:0 18px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font:600 14px var(--font);cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.55;cursor:progress}
+.status{font-size:13px;color:var(--muted);min-height:20px}
+.stage{background:var(--stage);border-radius:12px;padding:16px;min-width:0}
+.fit{position:relative;width:100%}
+.fit .pp{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 8px 30px rgba(10,20,30,.28)}
+.result{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;gap:10px;flex-direction:column}
+.result.on{display:flex}
+.result img{width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.result p{margin:0;font-size:13px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);max-width:70ch}
+@media (max-width:900px){
+  .main{grid-template-columns:minmax(0,1fr)}
+  .tabs{display:flex}
+  .preview{position:static}
+  body[data-view="form"] .preview{display:none}
+  body[data-view="preview"] .form{display:none}
+  h1{font-size:24px}
+}
+@media (max-width:420px){.fields{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<!-- The sheet itself: a fixed light paper, the same in both themes. Also copied into the exported HTML. -->
+<style id="card-css">
+.pp{width:794px;background:#F4F6F8;color:#14202B;padding:40px;font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:1.3;box-sizing:border-box}
+.pp *{box-sizing:border-box}
+.pp .frame{border:2px solid #1F4E79;display:flex;flex-direction:column;overflow:hidden}
+.pp .hd{background:#1F4E79;color:#fff;padding:22px 28px;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.pp .hd .t{font-size:24px;font-weight:800;letter-spacing:.06em}
+.pp .hd .s{font-size:12px;font-weight:500;letter-spacing:.1em;opacity:.9;margin-top:4px;text-transform:uppercase}
+.pp .hd .no{text-align:right;font-size:12px;letter-spacing:.08em;opacity:.95;white-space:nowrap}
+.pp .hd .no b{display:block;font-size:20px;letter-spacing:.06em;margin-top:3px;font-weight:700}
+.pp .sec{background:#DCE5EE;padding:8px 14px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#1F4E79;border-bottom:1px solid #9FB3C8}
+.pp .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-right:-1px}
+.pp .cell{padding:10px 14px 12px;border-right:1px solid #9FB3C8;border-bottom:1px solid #9FB3C8;display:flex;flex-direction:column;gap:5px;min-height:66px;min-width:0}
+.pp .c2{grid-column:span 2}.pp .c3{grid-column:span 3}.pp .c4{grid-column:span 4}
+.pp .n{font-size:10px;font-weight:600;letter-spacing:.1em;color:#4D6479;text-transform:uppercase}
+.pp .n i{font-style:normal;color:#1F4E79;margin-right:6px}
+.pp .v{font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.pp .v.big{font-size:22px;font-weight:700}
+.pp table{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+.pp th{background:#EAF0F5;text-align:left;font-weight:600;letter-spacing:.06em;color:#4D6479;padding:8px 12px;border:1px solid #9FB3C8;border-left:none;border-top:none}
+.pp td{height:34px;border:1px solid #9FB3C8;border-left:none}
+.pp th:last-child,.pp td:last-child{border-right:none}
+.pp .disc{padding:14px 18px;border-top:2px solid #1F4E79;background:#FFF4D6;font-size:11.5px;font-weight:600;line-height:1.5;color:#5A4300}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Генератор техпаспорта</h1>
+      <p>Заповніть дані, картка оновлюється одразу. Збережіть її як PNG для телефона або як HTML-файл.</p>
+    </div>
+  </header>
+
+  <div class="tabs" role="group" aria-label="Режим перегляду">
+    <button type="button" id="tab-form" aria-pressed="true">Дані</button>
+    <button type="button" id="tab-preview" aria-pressed="false">Перегляд і збереження</button>
+  </div>
+
+  <div class="main">
+    <form class="form" id="form" autocomplete="off" onsubmit="return false">
+      <fieldset>
+        <legend>Виріб</legend>
+        <div class="fields">
+          <div class="field"><label for="brand">Торгова марка</label><input type="text" id="brand" placeholder="Kugookirin"></div>
+          <div class="field"><label for="model">Модель</label><input type="text" id="model" placeholder="G1"></div>
+          <div class="field"><label for="type">Тип виробу</label><input type="text" id="type" placeholder="Електросамокат"></div>
+          <div class="field"><label for="serial">Серійний номер</label><input type="text" id="serial" placeholder="Із наклейки на рамі"></div>
+          <div class="field full"><label for="supplier">Постачальник / виробник</label><input type="text" id="supplier" placeholder="Назва компанії"></div>
+          <div class="field"><label for="place">Місто, країна</label><input type="text" id="place" placeholder="Shenzhen, China"></div>
+          <div class="field"><label for="fillDate">Дата заповнення</label><input type="date" id="fillDate"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Характеристики</legend>
+        <div class="fields">
+          <div class="field"><label for="ah">Ємність АКБ, А·год</label><input type="text" id="ah" inputmode="decimal" placeholder="18,2"></div>
+          <div class="field"><label for="volt">Напруга, В</label><input type="text" id="volt" inputmode="decimal" placeholder="52"></div>
+          <div class="field"><label for="dl">Довжина, см</label><input type="text" id="dl" inputmode="decimal" placeholder="135"></div>
+          <div class="field"><label for="dw">Ширина, см</label><input type="text" id="dw" inputmode="decimal" placeholder="32"></div>
+          <div class="field"><label for="dh">Висота, см</label><input type="text" id="dh" inputmode="decimal" placeholder="62"></div>
+          <div class="field"><label for="power">Потужність, Вт</label><input type="text" id="power" placeholder="2 × 1000"></div>
+          <div class="field"><label for="speed">Макс. швидкість, км/год</label><input type="text" id="speed" inputmode="decimal" placeholder="65"></div>
+          <div class="field"><label for="mass">Маса, кг</label><input type="text" id="mass" inputmode="decimal" placeholder="35"></div>
+          <div class="field"><label for="load">Макс. навантаження, кг</label><input type="text" id="load" inputmode="decimal" placeholder="120"></div>
+        </div>
+        <p class="hint">Енергія акумулятора: <b id="energyHint">—</b> (напруга × ємність, рахується сама)</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Власник і придбання</legend>
+        <div class="fields">
+          <div class="field full"><label for="owner">Прізвище, ім’я, по батькові</label><input type="text" id="owner" placeholder="Прізвище Ім’я По батькові"></div>
+          <div class="field"><label for="buyDate">Дата придбання</label><input type="date" id="buyDate"></div>
+          <div class="field"><label for="seller">Продавець</label><input type="text" id="seller" placeholder="Магазин або особа"></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Сервісна книжка</legend>
+        <div class="fields">
+          <div class="field"><label for="rows">Кількість рядків</label>
+            <select id="rows"><option value="6">6</option><option value="10">10</option><option value="14">14</option><option value="20">20</option></select></div>
+          <div class="field"><label class="check" for="mileage"><input type="checkbox" id="mileage">Колонка «Пробіг, км»</label></div>
+        </div>
+      </fieldset>
+
+      <p class="note">Картка є приватним довідковим документом власника. Вона не є державним чи офіційним документом, і цей напис не прибирається.</p>
+    </form>
+
+    <section class="preview" aria-label="Перегляд картки">
+      <div class="actions">
+        <button type="button" class="btn primary" id="savePng">Зберегти PNG</button>
+        <button type="button" class="btn" id="saveHtml">Зберегти HTML</button>
+        <button type="button" class="btn" id="example">Приклад</button>
+        <button type="button" class="btn" id="clear">Очистити</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="stage"><div class="fit" id="fit"><div class="pp" id="card"></div></div></div>
+      <div class="result" id="result">
+        <p>Збереження файлу недоступне у цьому вікні. Натисніть на картинку й утримуйте, щоб зберегти її в Фото.</p>
+        <img id="resultImg" alt="Готова картка техпаспорта">
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var TEXT=['brand','model','type','serial','supplier','place','fillDate','ah','volt','dl','dw','dh','power','speed','mass','load','owner','buyDate','seller','rows'];
+  var KEY='tehpasport-draft-v1';
+
+  function todayIso(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+  function example(){return {brand:'Kugookirin',model:'G1',type:'Електротранспорт',serial:'',supplier:'Shenzhen Hengzhihe Technology Co., Ltd.',place:'Shenzhen, China',fillDate:todayIso(),
+    ah:'18,2',volt:'52',dl:'135',dw:'32',dh:'62',power:'2 × 1000',speed:'65',mass:'35',load:'120',owner:'',buyDate:'',seller:'',rows:'10',mileage:false}}
+  function empty(){return {brand:'',model:'',type:'Електротранспорт',serial:'',supplier:'',place:'',fillDate:todayIso(),ah:'',volt:'',dl:'',dw:'',dh:'',power:'',speed:'',mass:'',load:'',owner:'',buyDate:'',seller:'',rows:'10',mileage:false}}
+
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function num(s){var n=parseFloat(String(s).replace(',','.').replace(/\s/g,''));return isFinite(n)?n:null}
+  function fmtDate(iso){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?m[3]+'.'+m[2]+'.'+m[1]:''}
+  function withUnit(v,unit){v=String(v||'').trim();if(!v)return '';
+    if(/^[\d.,\s×xх*+]+$/i.test(v)){return v.replace(/[xх*]/gi,'×').replace(/\s*×\s*/g,' × ')+' '+unit}
+    return v}
+  function energy(s){var a=num(s.ah),v=num(s.volt);return (a!==null&&v!==null)?Math.round(a*v):null}
+
+  function read(){var s={};TEXT.forEach(function(id){s[id]=$(id).value});s.mileage=$('mileage').checked;return s}
+  function write(s){TEXT.forEach(function(id){$(id).value=s[id]==null?'':s[id]});$('mileage').checked=!!s.mileage}
+
+  function cell(n,label,val,cls,big,extra){
+    return '<div class="cell '+(cls||'')+'"><div class="n"><i>'+n+'</i>'+label+'</div><div class="v'+(big?' big':'')+'"'+(extra||'')+'>'+(val?esc(val):'&nbsp;')+'</div></div>';
+  }
+
+  function cardHtml(s){
+    var e=energy(s);
+    var dims=[s.dl,s.dw,s.dh].map(function(x){return String(x).trim()}).filter(Boolean).join(' × ');
+    var sub=[s.type,(s.brand+' '+s.model).trim()].filter(function(x){return x&&x.trim()}).join(' · ');
+    var rows=parseInt(s.rows,10)||10, tr='';
+    for(var i=0;i<rows;i++){tr+='<tr>'+(s.mileage?'<td></td>':'')+'<td></td><td></td><td></td><td></td></tr>'}
+    var head=s.mileage
+      ?'<th style="width:13%">ДАТА</th><th style="width:13%">ПРОБІГ, КМ</th><th>РОБОТИ / НЕСПРАВНІСТЬ</th><th style="width:20%">СЕРВІС</th><th style="width:15%">ПІДПИС</th>'
+      :'<th style="width:15%">ДАТА</th><th>РОБОТИ / НЕСПРАВНІСТЬ</th><th style="width:22%">СЕРВІС</th><th style="width:16%">ПІДПИС</th>';
+    return ''+
+    '<div class="frame">'+
+      '<div class="hd"><div><div class="t">ДОВІДКОВА КАРТКА ВЛАСНИКА</div><div class="s">'+esc(sub)+'</div></div>'+
+      '<div class="no">СЕРІЙНИЙ НОМЕР<b>'+(s.serial?esc(s.serial):'&nbsp;')+'</b></div></div>'+
+      '<div class="sec">РОЗДІЛ I · ВІДОМОСТІ ПРО ВИРІБ</div><div class="grid">'+
+        cell(1,'Торгова марка',s.brand,'c2',true)+cell(2,'Модель',s.model,'',true)+cell(3,'Дата заповнення',fmtDate(s.fillDate))+
+        cell(4,'Серійний номер',s.serial,'c4',true,' style="letter-spacing:.08em"')+
+        cell(5,'Постачальник / виробник',s.supplier,'c3')+cell(6,'Місто, країна',s.place)+
+      '</div>'+
+      '<div class="sec">РОЗДІЛ II · ТЕХНІЧНІ ХАРАКТЕРИСТИКИ</div><div class="grid">'+
+        cell(7,'Ємність АКБ',withUnit(s.ah,'А·год'))+cell(8,'Ном. напруга',withUnit(s.volt,'В'))+
+        cell(9,'Енергія (розр.)',e!==null?'≈ '+e+' Вт·год':'')+cell(10,'Габарити, см',dims)+
+        cell(11,'Потужність',withUnit(s.power,'Вт'))+cell(12,'Макс. швидкість',withUnit(s.speed,'км/год'))+
+        cell(13,'Маса',withUnit(s.mass,'кг'))+cell(14,'Макс. навантаж.',withUnit(s.load,'кг'))+
+      '</div>'+
+      '<div class="sec">РОЗДІЛ III · ВЛАСНИК</div><div class="grid">'+
+        cell(15,'Прізвище, ім’я, по батькові',s.owner,'c3')+cell(16,'Дата придбання',fmtDate(s.buyDate))+
+        cell(17,'Продавець',s.seller,'c4')+
+      '</div>'+
+      '<div class="sec">РОЗДІЛ IV · СЕРВІСНІ ЗАПИСИ</div>'+
+      '<table><tr>'+head+'</tr>'+tr+'</table>'+
+      '<div class="disc">ПРИВАТНИЙ ДОВІДКОВИЙ ДОКУМЕНТ ВЛАСНИКА. Не є свідоцтвом про реєстрацію, державним чи будь-яким іншим офіційним документом і не видавався жодним органом влади.</div>'+
+    '</div>';
+  }
+
+  var card=$('card'), fit=$('fit');
+  function fitScale(){
+    var w=fit.clientWidth; if(!w)return;
+    var sc=Math.min(1,w/794);
+    card.style.transform='scale('+sc+')';
+    fit.style.height=Math.ceil(card.offsetHeight*sc)+'px';
+  }
+  function render(){
+    var s=read();
+    card.innerHTML=cardHtml(s);
+    var e=energy(s);
+    $('energyHint').textContent=e!==null?'≈ '+e+' Вт·год':'—';
+    fitScale();
+    try{localStorage.setItem(KEY,JSON.stringify(s))}catch(_){}
+  }
+
+  /* ---------- saving ---------- */
+  var dl=null;
+  function status(t){$('status').textContent=t||''}
+  function slug(){var s=((read().brand||'')+'_'+(read().model||'')).replace(/[^\p{L}\p{N}]+/gu,'_').replace(/^_+|_+$/g,'');return s||'tehpasport'}
+
+  async function makePng(){
+    if(document.fonts&&document.fonts.ready){try{await document.fonts.ready;await document.fonts.load('700 20px Inter','Аб');await document.fonts.load('500 16px Inter','Аб')}catch(_){}}
+    if(typeof html2canvas!=='function')throw new Error('no-html2canvas');
+    var host=document.createElement('div');
+    host.style.cssText='position:fixed;left:-10000px;top:0;width:794px;pointer-events:none';
+    var clone=card.cloneNode(true);clone.removeAttribute('id');clone.style.transform='none';clone.style.position='static';
+    host.appendChild(clone);document.body.appendChild(host);
+    try{
+      var canvas=await html2canvas(clone,{scale:2,backgroundColor:'#F4F6F8',logging:false});
+      return await new Promise(function(res,rej){canvas.toBlob(function(b){b?res(b):rej(new Error('blob'))},'image/png')});
+    }finally{host.remove()}
+  }
+  function explain(err){
+    if(err&&err.code==='declined')return 'Збереження скасовано.';
+    if(err&&err.code==='rate_limited')return 'Зачекайте хвилину й спробуйте ще раз.';
+    return 'Не вдалося зберегти. Спробуйте ще раз.';
+  }
+  async function savePng(){
+    var b=$('savePng');b.disabled=true;status('Готую картинку…');$('result').classList.remove('on');
+    try{
+      var blob=await makePng();
+      if(dl){
+        await dl.save({filename:'Tehpasport_'+slug()+'.png',data:blob});
+        status('Файл збережено.');
+      }else{
+        $('resultImg').src=URL.createObjectURL(blob);$('result').classList.add('on');
+        status('Картинка готова нижче.');
+      }
+    }catch(err){status(err&&err.message==='no-html2canvas'?'Не завантажився модуль створення картинки. Оновіть сторінку.':explain(err))}
+    finally{b.disabled=false}
+  }
+  async function saveHtml(){
+    var s=read();
+    var doc='<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
+      '<title>Техпаспорт '+esc((s.brand+' '+s.model).trim())+'</title>'+
+      '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">'+
+      '<style>body{margin:0;background:#E3E6EA;display:flex;justify-content:center}'+document.getElementById('card-css').textContent+'</style></head><body>'+
+      '<div class="pp">'+card.innerHTML+'</div></body></html>';
+    try{
+      await dl.save({filename:'Tehpasport_'+slug()+'.html',data:doc});
+      status('Файл збережено.');
+    }catch(err){status(explain(err))}
+  }
+
+  /* ---------- wiring ---------- */
+  function setView(v){
+    document.body.setAttribute('data-view',v);
+    $('tab-form').setAttribute('aria-pressed',v==='form');
+    $('tab-preview').setAttribute('aria-pressed',v==='preview');
+    requestAnimationFrame(fitScale);
+    window.scrollTo(0,0);
+  }
+
+  (function init(){
+    var saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(_){}
+    write(saved&&typeof saved==='object'?Object.assign(example(),saved):example());
+    document.body.setAttribute('data-view','form');
+    $('form').addEventListener('input',render);
+    $('form').addEventListener('change',render);
+    $('savePng').addEventListener('click',savePng);
+    $('saveHtml').addEventListener('click',saveHtml);
+    $('example').addEventListener('click',function(){write(example());render();status('Підставлено приклад.')});
+    $('clear').addEventListener('click',function(){write(empty());render();status('Поля очищено.')});
+    $('tab-form').addEventListener('click',function(){setView('form')});
+    $('tab-preview').addEventListener('click',function(){setView('preview')});
+    window.addEventListener('resize',fitScale);
+    if(window.ResizeObserver){new ResizeObserver(fitScale).observe(fit)}
+    if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fitScale)}
+    render();
+    // saving is offered only where the viewer can run it
+    (async function(){
+      try{dl=(window.claude&&window.claude.use)?await window.claude.use('downloads'):null}catch(_){dl=null}
+      if(!dl){$('saveHtml').hidden=true}
+    })();
+  })();
+})();
+</script>
+
+</body></html>
